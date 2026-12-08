@@ -5,8 +5,8 @@ from app.models.checkout import Checkout
 from app.models.payment_attempt import PaymentAttempt
 
 from app.services.checkout_service import (
-    confirm_reservation,
-    cancel_reservation
+    confirm_reservation_in_transaction,
+    cancel_reservation_in_transaction
 )
 
 
@@ -66,9 +66,8 @@ def recover_checkout(db: Session, checkout_id: str):
         # STEP 4: Recover an approved payment.
         if payment_attempt.status == "APPROVED":
 
-            confirmation = confirm_reservation(
-                db,
-                checkout.reservation_id
+            confirmation = confirm_reservation_in_transaction(
+                db, checkout.reservation_id
             )
 
             response = {
@@ -88,9 +87,8 @@ def recover_checkout(db: Session, checkout_id: str):
         # STEP 5: Recover a declined payment.
         if payment_attempt.status == "DECLINED":
 
-            cancellation = cancel_reservation(
-                db,
-                checkout.reservation_id
+            cancellation = cancel_reservation_in_transaction(
+                db, checkout.reservation_id
             )
 
             response = {

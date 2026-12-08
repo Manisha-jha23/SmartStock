@@ -4,8 +4,8 @@ from app.services import payment_service
 from app.services.idempotency_service import create_checkout
 
 from app.services.checkout_service import (
-    confirm_reservation,
-    cancel_reservation
+    confirm_reservation_in_transaction,
+    cancel_reservation_in_transaction
 )
 
 
@@ -51,10 +51,7 @@ def execute_checkout(
     # STEP 5: Handle declined payment.
     if payment["status"] == "DECLINED":
 
-        cancellation = cancel_reservation(
-            db,
-            reservation_id
-        )
+        cancellation = cancel_reservation_in_transaction(db, reservation_id)
 
         response = {
             "checkout_status": "FAILED",
@@ -90,10 +87,7 @@ def execute_checkout(
     # STEP 7: Confirm reservation after approval.
     if payment["status"] == "APPROVED":
 
-        confirmation = confirm_reservation(
-            db,
-            reservation_id
-        )
+        confirmation = confirm_reservation_in_transaction(db, reservation_id)
 
         response = {
             "checkout_status": "SUCCESS",
