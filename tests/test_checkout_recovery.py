@@ -12,14 +12,35 @@ from app.services.payment_service import process_payment
 from app.services.recovery_service import recover_checkout
 
 
-def test_recover_approved_payment():
+def test_recover_approved_payment(monkeypatch):
     db = SessionLocal()
 
+    monkeypatch.setattr(
+        "app.services.payment_service.random.random",
+        lambda: 0.5
+    )
+
     try:
-        # STEP 1: Create a reservation.
+        # Create unique inventory for this test.
+        sku_id = "RECOVERY-" + uuid.uuid4().hex[:12]
+
+        inventory_record = Inventory(
+            sku_id=sku_id,
+            node_id="DELHI",
+            initial_quantity=100,
+            available=100,
+            reserved=0,
+            sold=0,
+            safety_stock=10
+        )
+
+        db.add(inventory_record)
+        db.commit()
+
+        # STEP 1: Create reservation.
         reservation_result = reserve_inventory(
             db=db,
-            sku_id="LAPTOP001",
+            sku_id=sku_id,
             node_id="DELHI",
             quantity=2
         )
@@ -28,7 +49,7 @@ def test_recover_approved_payment():
 
         reservation_id = reservation_result["reservation_id"]
 
-        # STEP 2: Create a checkout.
+        # STEP 2: Create checkout.
         key = "RECOVERY-" + str(uuid.uuid4())
 
         checkout, created = create_checkout(
@@ -41,7 +62,7 @@ def test_recover_approved_payment():
         assert created is True
         checkout_id = checkout.checkout_id
 
-        # STEP 3: Persist an approved payment.
+        # STEP 3: Persist approved payment.
         payment = process_payment(
             db=db,
             amount=2000,
@@ -50,8 +71,7 @@ def test_recover_approved_payment():
 
         assert payment["status"] == "APPROVED"
 
-        # STEP 4: Simulate a crash.
-        # Payment exists, but checkout is still PENDING.
+        # STEP 4: Simulate crash.
         db.expire_all()
 
         checkout = (
@@ -69,41 +89,30 @@ def test_recover_approved_payment():
         assert checkout.status == "PENDING"
         assert reservation.status == "ACTIVE"
 
-        print("Simulated crash state:")
-        print("Payment:", payment["status"])
-        print("Checkout:", checkout.status)
-        print("Reservation:", reservation.status)
-
-        # STEP 5: Run recovery for the first time.
+        # STEP 5: Recover checkout.
         result = recover_checkout(
             db=db,
             checkout_id=checkout_id
         )
 
-        print("First recovery:", result)
-
-        # Record sold quantity after first recovery.
         db.expire_all()
 
         inventory = (
             db.query(Inventory)
-            .filter_by(sku_id="LAPTOP001", node_id="DELHI")
+            .filter_by(sku_id=sku_id, node_id="DELHI")
             .first()
         )
 
         sold_after_first_recovery = inventory.sold
 
-        # STEP 6: Run recovery again.
+        # STEP 6: Recover again.
         second_result = recover_checkout(
             db=db,
             checkout_id=checkout_id
         )
 
-        print("Second recovery:", second_result)
-
         db.expire_all()
 
-        # Reload all database records.
         checkout = (
             db.query(Checkout)
             .filter_by(checkout_id=checkout_id)
@@ -118,13 +127,12 @@ def test_recover_approved_payment():
 
         inventory = (
             db.query(Inventory)
-            .filter_by(sku_id="LAPTOP001", node_id="DELHI")
+            .filter_by(sku_id=sku_id, node_id="DELHI")
             .first()
         )
 
-        # STEP 7: Verify duplicate recovery protection.
+        # STEP 7: Verify idempotent recovery.
         assert second_result == result
-
         assert inventory.sold == sold_after_first_recovery
 
         assert checkout.status == "SUCCESS"
@@ -138,13 +146,6 @@ def test_recover_approved_payment():
         )
 
         print("PASS: Repeated recovery did not sell inventory twice!")
-
-        print("Checkout:", checkout.status)
-        print("Reservation:", reservation.status)
-        print("Available:", inventory.available)
-        print("Reserved:", inventory.reserved)
-        print("Sold:", inventory.sold)
-
         print("PASS: Interrupted checkout recovered successfully!")
 
     finally:

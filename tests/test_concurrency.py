@@ -72,6 +72,7 @@ def attempt_reservation():
         db.close()
 
 
+
 def test_concurrent_reservations():
     make_test_inventory()
 
@@ -105,18 +106,34 @@ def test_concurrent_reservations():
         print("Sold:", item.sold)
         print("Initial:", item.initial_quantity)
 
-        if (
-            item.available >= item.safety_stock
-            and item.available + item.reserved + item.sold
+        # Every request must have either succeeded or been rejected.
+        assert successful + rejected == 30
+
+        # No reservation may consume safety stock.
+        assert item.available >= item.safety_stock
+
+        # Inventory balance must always remain correct.
+        assert (
+            item.available + item.reserved + item.sold
             == item.initial_quantity
-            and item.reserved <= 90
-        ):
-            print("\nPASS: No inventory overselling!")
-        else:
-            print("\nFAIL: Inventory consistency violated!")
+        )
+
+        # Maximum reservable inventory is 100 - 10 = 90.
+        assert item.reserved <= 90
+
+        # Each successful request reserves exactly 5 units.
+        assert item.reserved == successful * 5
+
+        # With 90 reservable units, exactly 18 requests can succeed.
+        assert successful == 18
+        assert rejected == 12
+
+        print("\nPASS: No inventory overselling!")
 
     finally:
         db.close()
+
+
 
 
 if __name__ == "__main__":

@@ -146,3 +146,38 @@ def cancel_reservation(db: Session, reservation_id: str):
     except Exception:
         db.rollback()
         raise
+
+def confirm_multiple_reservations_in_transaction(
+    db: Session,
+    reservation_ids: list
+):
+    """Confirm multiple reservations in one transaction."""
+
+    results = []
+
+    for reservation_id in sorted(reservation_ids):
+        result = confirm_reservation_in_transaction(
+            db=db,
+            reservation_id=reservation_id
+        )
+        results.append(result)
+
+    return results
+
+
+def cancel_multiple_reservations_in_transaction(
+    db: Session,
+    reservation_ids: list
+):
+    """Cancel multiple reservations in one transaction."""
+
+    results = []
+
+    for reservation_id in sorted(reservation_ids):
+        result = cancel_reservation_in_transaction(
+            db=db,
+            reservation_id=reservation_id
+        )
+        results.append(result)
+
+    return results

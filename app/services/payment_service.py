@@ -38,7 +38,7 @@ def process_payment(
 
     # STEP 2: Simulate payment provider outcome.
     outcome = random.random()
-
+    # outcome = 0.17
     if outcome < 0.15:
         status = "DECLINED"
     elif outcome < 0.20:

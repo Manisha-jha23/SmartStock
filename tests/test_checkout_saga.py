@@ -10,20 +10,35 @@ from app.services import payment_service
 
 
 def create_test_reservation(db):
+    # Give every test its own inventory.
+    sku_id = "TEST-" + uuid.uuid4().hex[:12]
+
+    inventory = Inventory(
+        sku_id=sku_id,
+        node_id="DELHI",
+        initial_quantity=100,
+        available=100,
+        reserved=0,
+        sold=0,
+        safety_stock=10
+    )
+
+    db.add(inventory)
+    db.commit()
+
     reservation = reserve_inventory(
         db=db,
-        sku_id="LAPTOP001",
+        sku_id=sku_id,
         node_id="DELHI",
         quantity=2
     )
 
     assert reservation is not None
 
-    return reservation["reservation_id"]
+    return reservation["reservation_id"], sku_id
 
 
 def fake_payment(status):
-    # Updated signature: db, amount, idempotency_key
     def process_payment(db, amount, idempotency_key):
         return {
             "payment_id": "PAY-" + idempotency_key,
@@ -38,7 +53,7 @@ def test_approved_payment(monkeypatch):
     db = SessionLocal()
 
     try:
-        reservation_id = create_test_reservation(db)
+        reservation_id, sku_id = create_test_reservation(db)
         key = str(uuid.uuid4())
 
         monkeypatch.setattr(
@@ -58,7 +73,7 @@ def test_approved_payment(monkeypatch):
         assert reservation.status == "CONFIRMED"
 
         inventory = db.query(Inventory).filter_by(
-            sku_id="LAPTOP001",
+            sku_id=sku_id,
             node_id="DELHI"
         ).first()
 
@@ -79,7 +94,7 @@ def test_declined_payment(monkeypatch):
     db = SessionLocal()
 
     try:
-        reservation_id = create_test_reservation(db)
+        reservation_id, sku_id = create_test_reservation(db)
         key = str(uuid.uuid4())
 
         monkeypatch.setattr(
@@ -108,7 +123,7 @@ def test_unknown_payment(monkeypatch):
     db = SessionLocal()
 
     try:
-        reservation_id = create_test_reservation(db)
+        reservation_id, sku_id = create_test_reservation(db)
         key = str(uuid.uuid4())
 
         monkeypatch.setattr(
@@ -137,12 +152,11 @@ def test_duplicate_checkout_does_not_process_payment_again(monkeypatch):
     db = SessionLocal()
 
     try:
-        reservation_id = create_test_reservation(db)
+        reservation_id, sku_id = create_test_reservation(db)
         key = str(uuid.uuid4())
 
         payment_call_count = 0
 
-        # Updated signature: db, amount, idempotency_key
         def counted_payment(db, amount, idempotency_key):
             nonlocal payment_call_count
             payment_call_count += 1

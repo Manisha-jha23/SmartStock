@@ -40,6 +40,13 @@ class Checkout(Base):
         nullable=False,
         unique=True
     )
+    request_data = Column(JSON, nullable=True)
+    # Supports multiple fulfillment-node reservations.
+    reservation_ids = Column(
+        JSON,
+        nullable=False,
+        default=list
+    )
 
     amount = Column(
         Numeric(12, 2),
