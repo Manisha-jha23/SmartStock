@@ -1,20 +1,35 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from app.core.database import SessionLocal
+from app.models.reservation import Reservation
 from app.models.inventory import Inventory
 from app.services.reservation_service import reserve_inventory
 
 
+
 def make_test_inventory():
-    """Create a fresh inventory record for this test."""
+    """Reset test inventory and deactivate previous test reservations."""
+
     db = SessionLocal()
 
     try:
+        # Deactivate reservations from previous runs of this test.
+        db.query(Reservation).filter_by(
+            sku_id="CONCURRENT001",
+            node_id="DELHI",
+            status="ACTIVE"
+        ).update(
+            {"status": "CANCELLED"},
+            synchronize_session=False
+        )
+
+        # Delete the previous test inventory.
         db.query(Inventory).filter_by(
             sku_id="CONCURRENT001",
             node_id="DELHI"
-        ).delete()
+        ).delete(synchronize_session=False)
 
+        # Create fresh inventory.
         item = Inventory(
             sku_id="CONCURRENT001",
             node_id="DELHI",
@@ -27,6 +42,13 @@ def make_test_inventory():
 
         db.add(item)
         db.commit()
+
+        print("Previous test reservations deactivated.")
+        print("Fresh concurrency inventory created.")
+
+    except Exception:
+        db.rollback()
+        raise
 
     finally:
         db.close()
